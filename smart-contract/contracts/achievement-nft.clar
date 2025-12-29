@@ -240,7 +240,7 @@
       { user: user, achievement-type: achievement-type }
       { token-id: new-token-id, earned-at: stacks-block-height }
     )
-
+    
     ;; Update user stats
     (map-set user-achievement-stats
       { user: user }
@@ -317,7 +317,7 @@
       total-wins: new-total,
       burn-block: burn-block-height  ;; Clarity 4: Replace with stacks-block-time
     })
-
+    
     ;; Auto-mint win achievements
     (if (is-eq new-total u1)
       (mint-achievement user ACHIEVEMENT-FIRST-WIN)
@@ -373,6 +373,46 @@
     name: "First Prediction",
     description: u"Made your first prediction on PopPredict",
     image-uri: "ipfs://placeholder/first-prediction.png",
+    enabled: true
+  }
+)
+
+(map-set achievement-metadata
+  { achievement-type: ACHIEVEMENT-FIRST-WIN }
+  {
+    name: "First Win",
+    description: u"Won your first prediction market",
+    image-uri: "ipfs://placeholder/first-win.png",
+    enabled: true
+  }
+)
+
+(map-set achievement-metadata
+  { achievement-type: ACHIEVEMENT-FIVE-WINS }
+  {
+    name: "Rising Star",
+    description: u"Won 5 prediction markets",
+    image-uri: "ipfs://placeholder/five-wins.png",
+    enabled: true
+  }
+)
+
+(map-set achievement-metadata
+  { achievement-type: ACHIEVEMENT-TEN-WINS }
+  {
+    name: "Prophet",
+    description: u"Won 10 prediction markets",
+    image-uri: "ipfs://placeholder/ten-wins.png",
+    enabled: true
+  }
+)
+
+(map-set achievement-metadata
+  { achievement-type: ACHIEVEMENT-HUNDRED-STX-EARNED }
+  {
+    name: "Century Club",
+    description: u"Earned 100 STX in total winnings",
+    image-uri: "ipfs://placeholder/hundred-stx.png",
     enabled: true
   }
 )
