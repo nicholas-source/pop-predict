@@ -317,3 +317,62 @@
       total-wins: new-total,
       burn-block: burn-block-height  ;; Clarity 4: Replace with stacks-block-time
     })
+
+    ;; Auto-mint win achievements
+    (if (is-eq new-total u1)
+      (mint-achievement user ACHIEVEMENT-FIRST-WIN)
+      (if (is-eq new-total u5)
+        (mint-achievement user ACHIEVEMENT-FIVE-WINS)
+        (if (is-eq new-total u10)
+          (mint-achievement user ACHIEVEMENT-TEN-WINS)
+          (ok u0)
+        )
+      )
+    )
+  )
+)
+
+(define-public (add-stx-earned (user principal) (amount uint))
+  (let
+    (
+      (stats (get-user-stats-or-default user))
+      (new-total (+ (get total-stx-earned stats) amount))
+    )
+    (asserts! (or (is-contract-owner) (is-poppredict-contract)) ERR-NOT-AUTHORIZED)
+    
+    (map-set user-achievement-stats
+      { user: user }
+      (merge stats { total-stx-earned: new-total })
+    )
+    
+    ;; Clarity 4: Log STX earned increment
+    (print {
+      event: "stx-earned-tracked",
+      user: user,
+      amount: amount,
+      total-earned: new-total,
+      timestamp: stacks-block-time
+    })
+    
+    ;; Auto-mint STX earned achievement (100 STX = 100,000,000 microSTX)
+    (if (>= new-total u100000000)
+      (mint-achievement user ACHIEVEMENT-HUNDRED-STX-EARNED)
+      (ok u0)
+    )
+  )
+)
+
+;; ============================================
+;; INITIALIZATION
+;; ============================================
+
+;; Initialize default achievement metadata
+(map-set achievement-metadata
+  { achievement-type: ACHIEVEMENT-FIRST-PREDICTION }
+  {
+    name: "First Prediction",
+    description: u"Made your first prediction on PopPredict",
+    image-uri: "ipfs://placeholder/first-prediction.png",
+    enabled: true
+  }
+)
