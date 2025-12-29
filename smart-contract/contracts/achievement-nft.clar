@@ -240,3 +240,80 @@
       { user: user, achievement-type: achievement-type }
       { token-id: new-token-id, earned-at: stacks-block-height }
     )
+
+    ;; Update user stats
+    (map-set user-achievement-stats
+      { user: user }
+      (merge user-stats { achievement-count: (+ (get achievement-count user-stats) u1) })
+    )
+    
+    ;; Increment token ID
+    (var-set token-id-nonce (+ new-token-id u1))
+    
+    ;; Clarity 4: Log achievement mint event (using burn-block-height for Clarity 3 compatibility)
+    (print {
+      event: "achievement-minted",
+      user: user,
+      achievement-type: achievement-type,
+      token-id: new-token-id,
+      burn-block: burn-block-height,  ;; Clarity 4: Replace with stacks-block-time
+      block-height: stacks-block-height
+    })
+    
+    (ok new-token-id)
+  )
+)
+
+;; ============================================
+;; PUBLIC FUNCTIONS - STAT TRACKING
+;; ============================================
+
+(define-public (increment-predictions (user principal))
+  (let
+    (
+      (stats (get-user-stats-or-default user))
+      (new-total (+ (get total-predictions stats) u1))
+    )
+    (asserts! (or (is-contract-owner) (is-poppredict-contract)) ERR-NOT-AUTHORIZED)
+    
+    (map-set user-achievement-stats
+      { user: user }
+      (merge stats { total-predictions: new-total })
+    )
+    
+    ;; Clarity 4: Log prediction increment (using burn-block-height for Clarity 3 compatibility)
+    (print {
+      event: "prediction-tracked",
+      user: user,
+      total-predictions: new-total,
+      burn-block: burn-block-height  ;; Clarity 4: Replace with stacks-block-time
+    })
+    
+    ;; Auto-mint first prediction achievement
+    (if (is-eq new-total u1)
+      (mint-achievement user ACHIEVEMENT-FIRST-PREDICTION)
+      (ok u0)
+    )
+  )
+)
+
+(define-public (increment-wins (user principal))
+  (let
+    (
+      (stats (get-user-stats-or-default user))
+      (new-total (+ (get total-wins stats) u1))
+    )
+    (asserts! (or (is-contract-owner) (is-poppredict-contract)) ERR-NOT-AUTHORIZED)
+    
+    (map-set user-achievement-stats
+      { user: user }
+      (merge stats { total-wins: new-total })
+    )
+    
+    ;; Clarity 4: Log win increment (using burn-block-height for Clarity 3 compatibility)
+    (print {
+      event: "win-tracked",
+      user: user,
+      total-wins: new-total,
+      burn-block: burn-block-height  ;; Clarity 4: Replace with stacks-block-time
+    })
