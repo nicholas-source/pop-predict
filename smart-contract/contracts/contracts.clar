@@ -79,3 +79,86 @@
   { market-id: uint, outcome-index: uint }
   { total-staked: uint, staker-count: uint }
 )
+
+;; Track individual user stakes
+(define-map user-stakes
+  { user: principal, market-id: uint, outcome-index: uint }
+  { amount: uint, timestamp: uint, claimed: bool }
+)
+
+;; Track total stakes per user per market (for claim checking)
+(define-map user-market-stakes
+  { user: principal, market-id: uint }
+  { total-amount: uint, outcome-index: uint }
+)
+
+;; Authorized market creators (for future expansion)
+(define-map authorized-creators
+  { creator: principal }
+  { authorized: bool }
+)
+
+;; ============================================
+;; PRIVATE FUNCTIONS
+;; ============================================
+
+(define-private (is-contract-owner)
+  (is-eq tx-sender CONTRACT-OWNER)
+)
+
+(define-private (is-authorized-creator)
+  (or
+    (is-contract-owner)
+    (default-to false (get authorized (map-get? authorized-creators { creator: tx-sender })))
+  )
+)
+
+(define-private (is-oracle)
+  (is-eq tx-sender (var-get oracle-address))
+)
+
+(define-private (calculate-fee (amount uint))
+  (/ (* amount (var-get platform-fee-bps)) BPS-DIVISOR)
+)
+
+(define-private (get-outcome-pool (market-id uint) (outcome-index uint))
+  (default-to 
+    { total-staked: u0, staker-count: u0 }
+    (map-get? outcome-pools { market-id: market-id, outcome-index: outcome-index })
+  )
+)
+
+;; ============================================
+;; READ-ONLY FUNCTIONS
+;; ============================================
+
+(define-read-only (get-market (market-id uint))
+  (map-get? markets { market-id: market-id })
+)
+
+(define-read-only (get-user-stake (user principal) (market-id uint) (outcome-index uint))
+  (map-get? user-stakes { user: user, market-id: market-id, outcome-index: outcome-index })
+)
+
+(define-read-only (get-user-market-position (user principal) (market-id uint))
+  (map-get? user-market-stakes { user: user, market-id: market-id })
+)
+
+(define-read-only (get-outcome-pool-info (market-id uint) (outcome-index uint))
+  (ok (get-outcome-pool market-id outcome-index))
+)
+
+(define-read-only (get-current-odds (market-id uint) (outcome-index uint))
+  (let
+    (
+      (market (unwrap! (get-market market-id) ERR-MARKET-NOT-FOUND))
+      (total-pool (get total-pool market))
+      (outcome-pool (get-outcome-pool market-id outcome-index))
+      (outcome-staked (get total-staked outcome-pool))
+    )
+    (if (is-eq outcome-staked u0)
+      (ok u0)
+      (ok (/ (* total-pool u100) outcome-staked))
+    )
+  )
+)
