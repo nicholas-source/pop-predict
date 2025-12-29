@@ -482,3 +482,49 @@
     (ok true)
   )
 )
+
+;; ============================================
+;; PUBLIC FUNCTIONS - CLAIMING WINNINGS
+;; ============================================
+
+(define-public (claim-winnings (market-id uint))
+  (let
+    (
+      (market (unwrap! (get-market market-id) ERR-MARKET-NOT-FOUND))
+      (market-state (get state market))
+      (winning-outcome (unwrap! (get winning-outcome market) ERR-MARKET-NOT-RESOLVED))
+      (user-stake (unwrap! (get-user-stake tx-sender market-id winning-outcome) ERR-NO-WINNINGS))
+      (user-amount (get amount user-stake))
+      (already-claimed (get claimed user-stake))
+      (total-pool (get total-pool market))
+      (fee-amount (calculate-fee total-pool))
+      (distributable-pool (- total-pool fee-amount))
+      (winning-pool (get-outcome-pool market-id winning-outcome))
+      (winning-total (get total-staked winning-pool))
+      (user-winnings (/ (* distributable-pool user-amount) winning-total))
+    )
+    (asserts! (is-eq market-state STATE-RESOLVED) ERR-MARKET-NOT-RESOLVED)
+    (asserts! (not already-claimed) ERR-ALREADY-CLAIMED)
+    (asserts! (> user-amount u0) ERR-NO-WINNINGS)
+    
+    ;; Mark as claimed
+    (map-set user-stakes
+      { user: tx-sender, market-id: market-id, outcome-index: winning-outcome }
+      (merge user-stake { claimed: true })
+    )
+    
+    ;; Transfer winnings (using Clarity 4's current-contract)
+    (unwrap! (stx-transfer? user-winnings current-contract tx-sender) ERR-TRANSFER-FAILED)
+    
+    ;; Clarity 4: Log claim event (using burn-block-height for Clarity 3 compatibility)
+    (print {
+      event: "winnings-claimed",
+      user: tx-sender,
+      market-id: market-id,
+      amount: user-winnings,
+      burn-block: burn-block-height  ;; Clarity 4: Replace with stacks-block-time
+    })
+    
+    (ok user-winnings)
+  )
+)
