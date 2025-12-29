@@ -242,3 +242,57 @@
     (ok (var-set oracle-address new-oracle))
   )
 )
+
+(define-public (set-treasury-address (new-treasury principal))
+  (begin
+    (asserts! (is-contract-owner) ERR-NOT-AUTHORIZED)
+    (ok (var-set treasury-address new-treasury))
+  )
+)
+
+(define-public (set-platform-fee (new-fee-bps uint))
+  (begin
+    (asserts! (is-contract-owner) ERR-NOT-AUTHORIZED)
+    (asserts! (<= new-fee-bps u1000) ERR-INVALID-FEE) ;; Max 10%
+    (ok (var-set platform-fee-bps new-fee-bps))
+  )
+)
+
+(define-public (toggle-pause)
+  (begin
+    (asserts! (is-contract-owner) ERR-NOT-AUTHORIZED)
+    (ok (var-set contract-paused (not (var-get contract-paused))))
+  )
+)
+
+(define-public (authorize-creator (creator principal) (authorized bool))
+  (begin
+    (asserts! (is-contract-owner) ERR-NOT-AUTHORIZED)
+    (ok (map-set authorized-creators { creator: creator } { authorized: authorized }))
+  )
+)
+
+;; ============================================
+;; PUBLIC FUNCTIONS - MARKET CREATION
+;; ============================================
+
+(define-public (create-market 
+  (title (string-ascii 256))
+  (description (string-utf8 1024))
+  (category (string-ascii 50))
+  (outcomes (list 10 (string-utf8 256)))
+  (resolution-date uint)
+  (lock-date uint)
+)
+  (let
+    (
+      (new-market-id (var-get market-id-nonce))
+      (outcome-count (len outcomes))
+    )
+    (asserts! (not (var-get contract-paused)) ERR-PAUSED)
+    (asserts! (is-authorized-creator) ERR-NOT-AUTHORIZED)
+    (asserts! (>= outcome-count u2) (err u116)) ;; At least 2 outcomes
+    (asserts! (<= outcome-count u10) (err u117)) ;; Max 10 outcomes
+    (asserts! (> resolution-date stacks-block-height) (err u118)) ;; Future resolution
+    (asserts! (> lock-date stacks-block-height) (err u119)) ;; Future lock
+    (asserts! (< lock-date resolution-date) (err u120)) ;; Lock before resolution
