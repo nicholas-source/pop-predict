@@ -437,3 +437,48 @@
     (ok true)
   )
 )
+
+(define-public (resolve-market (market-id uint) (winning-outcome-index uint))
+  (let
+    (
+      (market (unwrap! (get-market market-id) ERR-MARKET-NOT-FOUND))
+      (market-state (get state market))
+      (outcome-count (get outcome-count market))
+      (resolution-date (get resolution-date market))
+      (total-pool (get total-pool market))
+      (fee-amount (calculate-fee total-pool))
+    )
+    (asserts! (is-oracle) ERR-INVALID-ORACLE)
+    (asserts! (or (is-eq market-state STATE-LOCKED) (is-eq market-state STATE-ACTIVE)) ERR-MARKET-ALREADY-RESOLVED)
+    (asserts! (>= stacks-block-height resolution-date) (err u122))
+    (asserts! (< winning-outcome-index outcome-count) ERR-INVALID-OUTCOME)
+    
+    ;; Transfer platform fee to treasury (using Clarity 4's current-contract)
+    (if (> fee-amount u0)
+      (unwrap! (stx-transfer? fee-amount current-contract (var-get treasury-address)) ERR-TRANSFER-FAILED)
+      true
+    )
+    
+    ;; Update market state
+    (map-set markets
+      { market-id: market-id }
+      (merge market { 
+        state: STATE-RESOLVED,
+        winning-outcome: (some winning-outcome-index)
+      })
+    )
+    
+    ;; Clarity 4: Log resolution event (using burn-block-height for Clarity 3 compatibility)
+    (print {
+      event: "market-resolved",
+      market-id: market-id,
+      winning-outcome: winning-outcome-index,
+      total-pool: total-pool,
+      fee-collected: fee-amount,
+      burn-block: burn-block-height,  ;; Clarity 4: Replace with stacks-block-time
+      resolved-by: tx-sender
+    })
+    
+    (ok true)
+  )
+)
