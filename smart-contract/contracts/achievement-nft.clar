@@ -79,3 +79,84 @@
     achievement-count: uint
   }
 )
+
+;; ============================================
+;; PRIVATE FUNCTIONS
+;; ============================================
+
+(define-private (is-contract-owner)
+  (is-eq tx-sender CONTRACT-OWNER)
+)
+
+(define-private (is-poppredict-contract)
+  (is-eq contract-caller (var-get poppredict-contract))
+)
+
+(define-private (get-user-stats-or-default (user principal))
+  (default-to
+    { total-predictions: u0, total-wins: u0, total-stx-earned: u0, achievement-count: u0 }
+    (map-get? user-achievement-stats { user: user })
+  )
+)
+
+;; ============================================
+;; SIP-009 IMPLEMENTATION
+;; ============================================
+
+(define-read-only (get-last-token-id)
+  (ok (var-get token-id-nonce))
+)
+
+(define-read-only (get-token-uri (token-id uint))
+  (match (map-get? token-owners { token-id: token-id })
+    owner-data
+      (let
+        (
+          (achievement-type (unwrap! (get-achievement-type-by-token token-id) ERR-NOT-FOUND))
+          (metadata (unwrap! (map-get? achievement-metadata { achievement-type: achievement-type }) ERR-NOT-FOUND))
+        )
+        (ok (some (get image-uri metadata)))
+      )
+    ERR-NOT-FOUND
+  )
+)
+
+(define-read-only (get-owner (token-id uint))
+  (match (map-get? token-owners { token-id: token-id })
+    owner-data (ok (some (get owner owner-data)))
+    (ok none)
+  )
+)
+
+(define-public (transfer (token-id uint) (sender principal) (recipient principal))
+  ;; Achievement NFTs are soulbound - cannot be transferred
+  ERR-ACHIEVEMENT-LOCKED
+)
+
+;; ============================================
+;; READ-ONLY FUNCTIONS
+;; ============================================
+
+(define-read-only (get-user-achievement (user principal) (achievement-type uint))
+  (map-get? user-achievements { user: user, achievement-type: achievement-type })
+)
+
+(define-read-only (has-achievement (user principal) (achievement-type uint))
+  (is-some (get-user-achievement user achievement-type))
+)
+
+(define-read-only (get-achievement-metadata-info (achievement-type uint))
+  (map-get? achievement-metadata { achievement-type: achievement-type })
+)
+
+(define-read-only (get-user-stats-info (user principal))
+  (ok (get-user-stats-or-default user))
+)
+
+;; Clarity 4: Get contract verification hash
+(define-read-only (get-nft-contract-verification)
+  (ok {
+    contract-hash: (contract-hash? .achievement-nft),
+    current-time: stacks-block-time
+  })
+)
