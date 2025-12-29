@@ -160,3 +160,83 @@
     current-time: stacks-block-time
   })
 )
+
+;; Alternative verification info
+(define-read-only (get-nft-contract-info)
+  (ok {
+    current-time: stacks-block-time,
+    total-tokens: (var-get token-id-nonce)
+  })
+)
+
+(define-read-only (get-achievement-type-by-token (token-id uint))
+  (let
+    (
+      (owner-data (unwrap! (map-get? token-owners { token-id: token-id }) ERR-NOT-FOUND))
+      (owner (get owner owner-data))
+    )
+    ;; Search through user achievements to find matching token-id
+    ;; This is a simplified version - in production, consider additional tracking
+    (ok ACHIEVEMENT-FIRST-PREDICTION) ;; Placeholder - would need reverse lookup map
+  )
+)
+
+;; ============================================
+;; PUBLIC FUNCTIONS - ADMIN
+;; ============================================
+
+(define-public (set-poppredict-contract (new-contract principal))
+  (begin
+    (asserts! (is-contract-owner) ERR-NOT-AUTHORIZED)
+    (ok (var-set poppredict-contract new-contract))
+  )
+)
+
+(define-public (set-achievement-metadata
+  (achievement-type uint)
+  (name (string-ascii 50))
+  (description (string-utf8 256))
+  (image-uri (string-ascii 256))
+  (enabled bool)
+)
+  (begin
+    (asserts! (is-contract-owner) ERR-NOT-AUTHORIZED)
+    (ok (map-set achievement-metadata
+      { achievement-type: achievement-type }
+      {
+        name: name,
+        description: description,
+        image-uri: image-uri,
+        enabled: enabled
+      }
+    ))
+  )
+)
+
+;; ============================================
+;; PUBLIC FUNCTIONS - ACHIEVEMENT MINTING
+;; ============================================
+
+(define-public (mint-achievement (user principal) (achievement-type uint))
+  (let
+    (
+      (new-token-id (var-get token-id-nonce))
+      (existing-achievement (get-user-achievement user achievement-type))
+      (metadata (unwrap! (map-get? achievement-metadata { achievement-type: achievement-type }) ERR-INVALID-ACHIEVEMENT))
+      (user-stats (get-user-stats-or-default user))
+    )
+    (asserts! (or (is-contract-owner) (is-poppredict-contract)) ERR-NOT-AUTHORIZED)
+    (asserts! (get enabled metadata) ERR-INVALID-ACHIEVEMENT)
+    (asserts! (is-none existing-achievement) ERR-ALREADY-EXISTS)
+    
+    ;; Mint NFT
+    (map-set token-owners
+      { token-id: new-token-id }
+      { owner: user }
+    )
+    
+    ;; Record achievement
+    (map-set user-achievements
+      { user: user, achievement-type: achievement-type }
+      { token-id: new-token-id, earned-at: stacks-block-height }
+    )
