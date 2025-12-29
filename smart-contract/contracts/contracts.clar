@@ -296,7 +296,7 @@
     (asserts! (> resolution-date stacks-block-height) (err u118)) ;; Future resolution
     (asserts! (> lock-date stacks-block-height) (err u119)) ;; Future lock
     (asserts! (< lock-date resolution-date) (err u120)) ;; Lock before resolution
-
+    
     (map-set markets
       { market-id: new-market-id }
       {
@@ -384,7 +384,7 @@
         }
       )
     )
-
+    
     ;; Update user market position tracker
     (map-set user-market-stakes
       { user: tx-sender, market-id: market-id }
@@ -528,3 +528,51 @@
     (ok user-winnings)
   )
 )
+
+;; ============================================
+;; PUBLIC FUNCTIONS - MARKET CANCELLATION
+;; ============================================
+
+(define-public (cancel-market (market-id uint))
+  (let
+    (
+      (market (unwrap! (get-market market-id) ERR-MARKET-NOT-FOUND))
+      (market-state (get state market))
+    )
+    (asserts! (is-contract-owner) ERR-NOT-AUTHORIZED)
+    (asserts! (not (is-eq market-state STATE-RESOLVED)) ERR-MARKET-ALREADY-RESOLVED)
+    
+    (map-set markets
+      { market-id: market-id }
+      (merge market { state: STATE-CANCELLED })
+    )
+    (ok true)
+  )
+)
+
+(define-public (claim-refund (market-id uint) (outcome-index uint))
+  (let
+    (
+      (market (unwrap! (get-market market-id) ERR-MARKET-NOT-FOUND))
+      (market-state (get state market))
+      (user-stake (unwrap! (get-user-stake tx-sender market-id outcome-index) ERR-NO-WINNINGS))
+      (user-amount (get amount user-stake))
+      (already-claimed (get claimed user-stake))
+    )
+    (asserts! (is-eq market-state STATE-CANCELLED) ERR-INVALID-MARKET-STATE)
+    (asserts! (not already-claimed) ERR-ALREADY-CLAIMED)
+    (asserts! (> user-amount u0) ERR-NO-WINNINGS)
+    
+    ;; Mark as claimed
+    (map-set user-stakes
+      { user: tx-sender, market-id: market-id, outcome-index: outcome-index }
+      (merge user-stake { claimed: true })
+    )
+    
+    ;; Refund full amount (using Clarity 4's current-contract)
+    (unwrap! (stx-transfer? user-amount current-contract tx-sender) ERR-TRANSFER-FAILED)
+    
+    (ok user-amount)
+  )
+)
+
