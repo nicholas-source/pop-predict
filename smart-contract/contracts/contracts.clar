@@ -384,3 +384,56 @@
         }
       )
     )
+
+    ;; Update user market position tracker
+    (map-set user-market-stakes
+      { user: tx-sender, market-id: market-id }
+      {
+        total-amount: stake-amount,
+        outcome-index: outcome-index
+      }
+    )
+    
+    ;; Update market total pool
+    (map-set markets
+      { market-id: market-id }
+      (merge market { total-pool: (+ (get total-pool market) stake-amount) })
+    )
+    
+    ;; Clarity 4: Log stake event with timestamp
+    (print {
+      event: "stake-placed",
+      user: tx-sender,
+      market-id: market-id,
+      outcome-index: outcome-index,
+      amount: stake-amount,
+      timestamp: stacks-block-time,
+      block-height: stacks-block-height
+    })
+    
+    (ok true)
+  )
+)
+
+;; ============================================
+;; PUBLIC FUNCTIONS - MARKET RESOLUTION
+;; ============================================
+
+(define-public (lock-market (market-id uint))
+  (let
+    (
+      (market (unwrap! (get-market market-id) ERR-MARKET-NOT-FOUND))
+      (market-state (get state market))
+      (lock-date (get lock-date market))
+    )
+    (asserts! (or (is-oracle) (is-contract-owner)) ERR-NOT-AUTHORIZED)
+    (asserts! (is-eq market-state STATE-ACTIVE) ERR-INVALID-MARKET-STATE)
+    (asserts! (>= stacks-block-height lock-date) (err u121))
+    
+    (map-set markets
+      { market-id: market-id }
+      (merge market { state: STATE-LOCKED })
+    )
+    (ok true)
+  )
+)
