@@ -162,3 +162,83 @@
     )
   )
 )
+
+(define-read-only (calculate-potential-winnings (market-id uint) (outcome-index uint) (stake-amount uint))
+  (let
+    (
+      (market (unwrap! (get-market market-id) ERR-MARKET-NOT-FOUND))
+      (total-pool (get total-pool market))
+      (outcome-pool (get-outcome-pool market-id outcome-index))
+      (outcome-staked (get total-staked outcome-pool))
+      (new-outcome-staked (+ outcome-staked stake-amount))
+      (new-total-pool (+ total-pool stake-amount))
+      (fee (calculate-fee new-total-pool))
+      (distributable-pool (- new-total-pool fee))
+    )
+    (if (is-eq new-outcome-staked u0)
+      (ok u0)
+      (ok (/ (* distributable-pool stake-amount) new-outcome-staked))
+    )
+  )
+)
+
+(define-read-only (get-contract-info)
+  (ok {
+    paused: (var-get contract-paused),
+    oracle: (var-get oracle-address),
+    treasury: (var-get treasury-address),
+    fee-bps: (var-get platform-fee-bps),
+    next-market-id: (var-get market-id-nonce)
+  })
+)
+
+;; Clarity 4: Get contract hash for verification
+(define-read-only (get-contract-verification)
+  (ok {
+    contract-hash: (contract-hash? .pop-predict)
+  })
+)
+
+;; Clarity 4: Get market info with readable display using to-ascii
+;; Note: Uncomment when deploying with Clarity 4 support (requires to-ascii? function)
+;; (define-read-only (get-market-display-info (market-id uint))
+;;   (let
+;;     (
+;;       (market (unwrap! (get-market market-id) ERR-MARKET-NOT-FOUND))
+;;     )
+;;     (ok {
+;;       market-id-str: (unwrap! (to-ascii? market-id) (err u999)),
+;;       state: (get state market),
+;;       total-pool: (get total-pool market),
+;;       current-time: stacks-block-time,
+;;       current-block: stacks-block-height
+;;     })
+;;   )
+;; )
+
+;; Alternative market display info without to-ascii (Clarity 3 compatible)
+(define-read-only (get-market-display-info (market-id uint))
+  (let
+    (
+      (market (unwrap! (get-market market-id) ERR-MARKET-NOT-FOUND))
+    )
+    (ok {
+      market-id: market-id,
+      state: (get state market),
+      total-pool: (get total-pool market),
+      current-burn-block: burn-block-height,  ;; Clarity 4: Replace with stacks-block-time
+      current-block: stacks-block-height
+    })
+  )
+)
+
+;; ============================================
+;; PUBLIC FUNCTIONS - ADMIN
+;; ============================================
+
+(define-public (set-oracle-address (new-oracle principal))
+  (begin
+    (asserts! (is-contract-owner) ERR-NOT-AUTHORIZED)
+    (ok (var-set oracle-address new-oracle))
+  )
+)
